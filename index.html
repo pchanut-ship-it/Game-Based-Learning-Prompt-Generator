@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game-Based Learning Prompt Generator</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    
+    <!-- Babel for JSX transformation in browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef } = React;
+
+        // --- Reusable UI Components ---
+        const SectionContainer = ({ title, iconClass, children }) => (
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+            <div className="flex items-center gap-3 mb-4 pb-3 border-b border-slate-100">
+              <div className="w-10 h-10 flex items-center justify-center bg-indigo-50 text-indigo-600 rounded-lg">
+                <i className={`${iconClass} text-xl`}></i>
+              </div>
+              <h2 className="text-xl font-bold text-slate-800">{title}</h2>
+            </div>
+            <div className="space-y-5">
+              {children}
+            </div>
+          </div>
+        );
+
+        const RadioGroup = ({ label, name, options, formData, onChange }) => (
+          <div>
+            <label className="block text-sm font-semibold text-slate-700 mb-2">{label}</label>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+              {options.map(opt => (
+                <label key={opt} className={`flex items-center p-3 border rounded-lg cursor-pointer transition-colors ${formData[name] === opt ? 'bg-indigo-50 border-indigo-400' : 'hover:bg-slate-50 border-slate-200'}`}>
+                  <input
+                    type="radio"
+                    name={name}
+                    value={opt}
+                    checked={formData[name] === opt}
+                    onChange={onChange}
+                    className="w-4 h-4 text-indigo-600 border-gray-300 focus:ring-indigo-500"
+                  />
+                  <span className="ml-2 text-sm text-slate-700">{opt}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        );
+
+        const CheckboxGroup = ({ label, name, options, formData, onChange }) => (
+          <div>
+            <label className="block text-sm font-semibold text-slate-700 mb-2">{label} <span className="text-xs text-slate-400 font-normal">(เลือกได้หลายข้อ)</span></label>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+              {options.map(opt => (
+                <label key={opt} className={`flex items-center p-3 border rounded-lg cursor-pointer transition-colors ${formData[name].includes(opt) ? 'bg-indigo-50 border-indigo-400' : 'hover:bg-slate-50 border-slate-200'}`}>
+                  <input
+                    type="checkbox"
+                    checked={formData[name].includes(opt)}
+                    onChange={() => onChange(name, opt)}
+                    className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
+                  />
+                  <span className="ml-2 text-sm text-slate-700">{opt}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        );
+
+        function App() {
+          const [isCopied, setIsCopied] = useState(false);
+          const [isModalOpen, setIsModalOpen] = useState(false);
+
+          // --- Initial State ---
+          const [formData, setFormData] = useState({
+            projectName: '',
+            topic: '',
+            objective: '',
+            subjects: [],
+            otherSubjectText: '',
+            playerCount: '',
+            playTime: '',
+            difficulty: '',
+            gameType: '',
+            playStyles: [],
+            gameMood: '',
+            mechanics: [],
+            coreFocus: '',
+            equipment: [],
+            budget: '',
+            productionEase: '',
+            aiTasks: [],
+            detailLevel: '',
+            answerFormat: '',
+            aiTone: '',
+            continuousPrompting: '',
+            avoidances: [],
+            extraConstraints: ''
+          });
+
+          // --- Data Options ---
+          const options = {
+            subjects: ['ภาษาไทย', 'ภาษาอังกฤษ', 'คณิตศาสตร์', 'วิทยาศาสตร์', 'สังคมศึกษา', 'Coding / Computational Thinking', 'Soft Skills', 'อื่นๆ'],
+            targetAudience: ['เด็กอนุบาล', 'ประถมต้น', 'ประถมปลาย', 'มัธยมต้น', 'มัธยมปลาย', 'นักศึกษา', 'บุคคลทั่วไป', 'ครู / บุคลากร'],
+            playerCount: ['1 คน', '2–4 คน', '4–6 คน', 'มากกว่า 6 คน'],
+            playTime: ['5–10 นาที', '10–20 นาที', '20–30 นาที', 'มากกว่า 30 นาที'],
+            difficulty: ['ง่าย', 'ปานกลาง', 'ท้าทาย'],
+            gameType: ['Board Game', 'Card Game', 'Party Game', 'Quiz Game', 'Role Play', 'Escape Game', 'Hybrid Game'],
+            playStyles: ['แข่งขัน', 'ร่วมมือกัน (Co-op)', 'สะสมคะแนน', 'วางแผนกลยุทธ์', 'ตอบคำถาม', 'เล่าเรื่อง', 'เดินตามช่อง', 'สะสมการ์ด', 'จับคู่', 'เอาตัวรอด'],
+            gameMood: ['สนุกฮา', 'ผจญภัย', 'ลึกลับ', 'แข่งขันจริงจัง', 'น่ารัก', 'แฟนตาซี', 'การเรียนรู้เชิงสร้างสรรค์'],
+            mechanics: ['ทอยเต๋า', 'เปิดการ์ด', 'จัดการทรัพยากร', 'วางแผน', 'สะสมแต้ม', 'แข่งเวลา', 'ตอบคำถาม', 'แก้ปริศนา', 'Negotiation', 'Bluffing'],
+            coreFocus: ['ความสนุก', 'ความรู้', 'การคิดวิเคราะห์', 'การทำงานเป็นทีม', 'การแข่งขัน', 'ความคิดสร้างสรรค์'],
+            equipment: ['การ์ด', 'กระดานเกม', 'ลูกเต๋า', 'Token / ตัวเดิน', 'Spinner', 'กระดาษพิมพ์', 'แอปเสริม', 'QR Code'],
+            budget: ['ต่ำมาก (DIY)', 'ต่ำ', 'ปานกลาง', 'สูง'],
+            productionEase: ['ทำเองได้ในห้องเรียน', 'พิมพ์ใช้งานได้ทันที', 'ทำต้นแบบง่าย', 'พร้อมผลิตจริง'],
+            aiTasks: ['คิดชื่อเกม', 'ออกแบบกติกา', 'ออกแบบวิธีเล่น', 'คิดภารกิจ', 'สร้างการ์ดคำถาม', 'ออกแบบกระดาน', 'สร้างเนื้อเรื่อง', 'ออกแบบระบบคะแนน', 'ออกแบบชัยชนะ/แพ้', 'สรุปเป็น Board Game Design Canvas'],
+            detailLevel: ['ไอเดียคร่าว ๆ', 'รายละเอียดปานกลาง', 'ละเอียดมาก พร้อมนำไปสร้างได้'],
+            answerFormat: ['Bullet List', 'ตาราง', 'Step-by-Step', 'Canvas Template', 'Lesson Plan + Game'],
+            aiTone: ['เป็นกันเอง', 'มืออาชีพ', 'สนุกสนาน', 'โค้ช', 'เพื่อนช่วยคิด'],
+            continuousPrompting: ['ใช่ ให้ถามต่อทีละขั้น', 'ไม่ ให้สรุปเกมทันที'],
+            avoidances: ['เนื้อหารุนแรง', 'ซับซ้อนเกินไป', 'ใช้อุปกรณ์เยอะ', 'ใช้งบสูง', 'ใช้เวลานาน', 'อ้างอิงลิขสิทธิ์']
+          };
+
+          // --- Handlers ---
+          const handleInputChange = (e) => {
+            const { name, value } = e.target;
+            setFormData(prev => ({ ...prev, [name]: value }));
+          };
+
+          const handleCheckboxChange = (name, value) => {
+            setFormData(prev => {
+              const currentList = prev[name];
+              if (currentList.includes(value)) {
+                return { ...prev, [name]: currentList.filter(item => item !== value) };
+              } else {
+                return { ...prev, [name]: [...currentList, value] };
+              }
+            });
+          };
+
+          // --- Prompt Generation Logic ---
+          const generatePrompt = () => {
+            let prompt = `ทำหน้าที่เป็นผู้เชี่ยวชาญด้านการออกแบบเกมเพื่อการศึกษา (Educational Game Designer)\n`;
+            
+            if (formData.aiTone) {
+              prompt += `ขอให้ใช้โทนการสนทนาแบบ: "${formData.aiTone}"\n`;
+            }
+            if (formData.continuousPrompting === 'ใช่ ให้ถามต่อทีละขั้น') {
+              prompt += `และเมื่อออกแบบเสร็จในแต่ละส่วน ขอให้ถามฉันต่อว่าต้องการปรับแก้ตรงไหนไหม ทีละขั้นตอน\n`;
+            }
+
+            prompt += `\nฉันต้องการให้คุณช่วยคิดและออกแบบเกม โดยมีข้อมูลและข้อกำหนดดังต่อไปนี้:\n`;
+            prompt += `==================================\n\n`;
+
+            // 1. Basic Info
+            prompt += `[1. ข้อมูลพื้นฐานของเกม]\n`;
+            prompt += `- ชื่อโปรเจกต์/เกม: ${formData.projectName || 'ยังไม่มีชื่อ (ช่วยคิดให้ด้วย)'}\n`;
+            prompt += `- หัวข้อ/เนื้อหาที่ต้องการสอน: ${formData.topic || '-'}\n`;
+            prompt += `- จุดประสงค์การเรียนรู้ (เมื่อเล่นจบผู้เล่นต้องได้อะไร): ${formData.objective || '-'}\n`;
+            
+            let subjectList = formData.subjects.map(s => s === 'อื่นๆ' && formData.otherSubjectText ? `อื่นๆ (${formData.otherSubjectText})` : s);
+            prompt += `- หมวดหมู่วิชา: ${subjectList.length > 0 ? subjectList.join(', ') : '-'}\n\n`;
+
+            // 2. Target Audience
+            prompt += `[2. กลุ่มเป้าหมายและสเกลของเกม]\n`;
+            prompt += `- กลุ่มผู้เล่นหลัก: ${formData.targetAudience || '-'}\n`;
+            prompt += `- จำนวนผู้เล่น: ${formData.playerCount || '-'}\n`;
+            prompt += `- ระยะเวลาในการเล่น: ${formData.playTime || '-'}\n`;
+            prompt += `- ระดับความยาก: ${formData.difficulty || '-'}\n\n`;
+
+            // 3. Game Format & Mood
+            prompt += `[3. รูปแบบของเกม (Game Concept)]\n`;
+            prompt += `- ประเภทเกม: ${formData.gameType || '-'}\n`;
+            prompt += `- สไตล์/อารมณ์ของเกม: ${formData.gameMood || '-'}\n`;
+            prompt += `- รูปแบบการเล่น: ${formData.playStyles.length > 0 ? formData.playStyles.join(', ') : '-'}\n\n`;
+
+            // 4. Mechanics
+            prompt += `[4. กลไกเกม (Game Mechanics)]\n`;
+            prompt += `- กลไกที่สนใจ: ${formData.mechanics.length > 0 ? formData.mechanics.join(', ') : '-'}\n`;
+            prompt += `- สิ่งที่ต้องการให้เน้นที่สุด: ${formData.coreFocus || '-'}\n\n`;
+
+            // 5. Components
+            prompt += `[5. องค์ประกอบและข้อจำกัดการผลิต]\n`;
+            prompt += `- อุปกรณ์ที่สามารถใช้ได้: ${formData.equipment.length > 0 ? formData.equipment.join(', ') : '-'}\n`;
+            prompt += `- งบประมาณในการผลิต: ${formData.budget || '-'}\n`;
+            prompt += `- ระดับความง่ายในการผลิต: ${formData.productionEase || '-'}\n\n`;
+
+            // 8. Constraints
+            if (formData.avoidances.length > 0 || formData.extraConstraints) {
+              prompt += `[6. ข้อจำกัดและสิ่งที่ต้องระวัง]\n`;
+              if (formData.avoidances.length > 0) prompt += `- สิ่งที่ต้องหลีกเลี่ยง: ${formData.avoidances.join(', ')}\n`;
+              if (formData.extraConstraints) prompt += `- ข้อกำหนดพิเศษเพิ่มเติม: ${formData.extraConstraints}\n`;
+              prompt += `\n`;
+            }
+
+            // 6. AI Instructions
+            prompt += `==================================\n`;
+            prompt += `[สิ่งที่คุณ (AI) ต้องทำให้ฉัน]\n`;
+            if (formData.aiTasks.length > 0) {
+              prompt += `หน้าที่ของคุณคือช่วยฉันสร้างสิ่งเหล่านี้:\n`;
+              formData.aiTasks.forEach(task => {
+                prompt += `- ${task}\n`;
+              });
+            } else {
+              prompt += `- กรุณาออกแบบเกมให้สมบูรณ์ตามข้อมูลด้านบน\n`;
+            }
+            
+            prompt += `\n[รูปแบบผลลัพธ์]\n`;
+            prompt += `- ระดับความละเอียด: ${formData.detailLevel || 'รายละเอียดปานกลาง'}\n`;
+            prompt += `- การจัดรูปแบบการตอบ: ${formData.answerFormat || 'จัดหน้าให้อ่านง่าย'}\n`;
+
+            return prompt;
+          };
+
+          const handleCopy = () => {
+            const textToCopy = generatePrompt();
+            
+            const textArea = document.createElement("textarea");
+            textArea.value = textToCopy;
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+              document.execCommand('copy');
+              setIsCopied(true);
+              setTimeout(() => setIsCopied(false), 2000);
+            } catch (err) {
+              console.error('Unable to copy', err);
+            }
+            document.body.removeChild(textArea);
+          };
+
+          return (
+            <div className="min-h-screen bg-slate-50 font-sans text-slate-800 pb-10">
+              {/* Header */}
+              <header className="bg-indigo-600 text-white py-8 px-4 shadow-md">
+                <div className="max-w-4xl mx-auto flex items-center gap-4">
+                  <div className="bg-white/20 w-14 h-14 flex items-center justify-center rounded-xl">
+                    <i className="fas fa-gamepad text-3xl"></i>
+                  </div>
+                  <div>
+                    <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Game-Based Learning Prompt Generator</h1>
+                    <p className="text-indigo-100 mt-1">เครื่องมือช่วยสร้าง Prompt สำหรับคิดเกมการศึกษาด้วย AI</p>
+                  </div>
+                </div>
+              </header>
+
+              <main className="max-w-4xl mx-auto p-4 py-8 flex flex-col gap-8">
+                
+                {/* Form Container */}
+                <div className="w-full">
+                  
+                  <SectionContainer title="1. ข้อมูลพื้นฐานของเกม" iconClass="fas fa-brain">
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-1">1.1 ชื่อโปรเจกต์ / ชื่อเกม (ถ้ามี)</label>
+                      <input type="text" name="projectName" value={formData.projectName} onChange={handleInputChange} placeholder="เช่น Math Adventure (ปล่อยว่างไว้ถ้าให้ AI ช่วยคิด)" className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-1">1.2 หัวข้อหรือเนื้อหาที่ต้องการสอน</label>
+                      <input type="text" name="topic" value={formData.topic} onChange={handleInputChange} placeholder="เช่น ระบบสุริยะ, การคูณ, การแยกขยะ" className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-1">1.3 จุดประสงค์การเรียนรู้ (Learning Objective)</label>
+                      <textarea name="objective" value={formData.objective} onChange={handleInputChange} placeholder="เมื่อเล่นจบ ผู้เล่นควรจำอะไรได้ หรือทำอะไรเป็น (เช่น จำคำศัพท์ได้ 20 คำ)" rows="2" className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                    </div>
+                    <div>
+                      <CheckboxGroup label="1.4 เนื้อหาวิชาที่เกี่ยวข้อง" name="subjects" options={options.subjects} formData={formData} onChange={handleCheckboxChange} />
+                      {formData.subjects.includes('อื่นๆ') && (
+                        <div className="mt-3">
+                          <input 
+                            type="text" 
+                            name="otherSubjectText" 
+                            value={formData.otherSubjectText} 
+                            onChange={handleInputChange} 
+                            placeholder="โปรดระบุวิชาหรือเนื้อหาอื่นๆ..." 
+                            className="w-full p-3 border border-indigo-200 bg-indigo-50/50 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none transition-all" 
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </SectionContainer>
+
+                  <SectionContainer title="2. กลุ่มเป้าหมาย" iconClass="fas fa-users">
+                    <RadioGroup label="2.1 กลุ่มผู้เล่นหลัก" name="targetAudience" options={options.targetAudience} formData={formData} onChange={handleInputChange} />
+                    <RadioGroup label="2.2 จำนวนผู้เล่น" name="playerCount" options={options.playerCount} formData={formData} onChange={handleInputChange} />
+                    <RadioGroup label="2.3 ระยะเวลาในการเล่นต่อรอบ" name="playTime" options={options.playTime} formData={formData} onChange={handleInputChange} />
+                    <RadioGroup label="2.4 ระดับความยาก" name="difficulty" options={options.difficulty} formData={formData} onChange={handleInputChange} />
+                  </SectionContainer>
+
+                  <SectionContainer title="3. รูปแบบและสไตล์ของเกม" iconClass="fas fa-bullseye">
+                    <RadioGroup label="3.1 ประเภทเกมที่สนใจ" name="gameType" options={options.gameType} formData={formData} onChange={handleInputChange} />
+                    <CheckboxGroup label="3.2 รูปแบบการเล่นที่อยากได้" name="playStyles" options={options.playStyles} formData={formData} onChange={handleCheckboxChange} />
+                    <RadioGroup label="3.3 อารมณ์ของเกม (Mood & Tone)" name="gameMood" options={options.gameMood} formData={formData} onChange={handleInputChange} />
+                  </SectionContainer>
+
+                  <SectionContainer title="4. กลไกเกม (Game Mechanics)" iconClass="fas fa-gear">
+                    <CheckboxGroup label="4.1 กลไกหลักที่สนใจ" name="mechanics" options={options.mechanics} formData={formData} onChange={handleCheckboxChange} />
+                    <RadioGroup label="4.2 ต้องการให้เกมนี้เน้นอะไรที่สุด" name="coreFocus" options={options.coreFocus} formData={formData} onChange={handleInputChange} />
+                  </SectionContainer>
+
+                  <SectionContainer title="5. องค์ประกอบและงบประมาณ" iconClass="fas fa-shapes">
+                    <CheckboxGroup label="5.1 อุปกรณ์ที่สามารถนำมาใช้ได้" name="equipment" options={options.equipment} formData={formData} onChange={handleCheckboxChange} />
+                    <RadioGroup label="5.2 งบประมาณในการผลิต" name="budget" options={options.budget} formData={formData} onChange={handleInputChange} />
+                    <RadioGroup label="5.3 ความง่ายในการเตรียมเกม" name="productionEase" options={options.productionEase} formData={formData} onChange={handleInputChange} />
+                  </SectionContainer>
+
+                  <SectionContainer title="6. รูปแบบผลลัพธ์ที่ต้องการจาก AI" iconClass="fas fa-wand-magic-sparkles">
+                    <CheckboxGroup label="6.1 งานที่ต้องการให้ AI ช่วยจัดการ" name="aiTasks" options={options.aiTasks} formData={formData} onChange={handleCheckboxChange} />
+                    <RadioGroup label="6.2 ระดับความละเอียดของเนื้อหา" name="detailLevel" options={options.detailLevel} formData={formData} onChange={handleInputChange} />
+                    <RadioGroup label="6.3 รูปแบบการนำเสนอคำตอบ" name="answerFormat" options={options.answerFormat} formData={formData} onChange={handleInputChange} />
+                  </SectionContainer>
+
+                  <SectionContainer title="7. สไตล์การตอบของ AI" iconClass="fas fa-comments">
+                     <RadioGroup label="7.1 โทนการพูด/บุคลิกของ AI" name="aiTone" options={options.aiTone} formData={formData} onChange={handleInputChange} />
+                     <RadioGroup label="7.2 รูปแบบการสนทนา" name="continuousPrompting" options={options.continuousPrompting} formData={formData} onChange={handleInputChange} />
+                  </SectionContainer>
+
+                  <SectionContainer title="8. ข้อจำกัดเพิ่มเติม" iconClass="fas fa-triangle-exclamation">
+                     <CheckboxGroup label="8.1 สิ่งที่ต้องหลีกเลี่ยงเด็ดขาด" name="avoidances" options={options.avoidances} formData={formData} onChange={handleCheckboxChange} />
+                     <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-1">8.2 ข้อกำหนดพิเศษเพิ่มเติม (พิมพ์อิสระ)</label>
+                      <textarea name="extraConstraints" value={formData.extraConstraints} onChange={handleInputChange} placeholder="เช่น ต้องใช้ธีมโจรสลัด, ห้ามมีคนคัดออกระหว่างเกม ฯลฯ" rows="3" className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                    </div>
+                  </SectionContainer>
+                  
+                  {/* Generate Button */}
+                  <div className="mt-8 mb-12 flex justify-center">
+                    <button 
+                      onClick={() => setIsModalOpen(true)}
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 px-10 rounded-full shadow-lg hover:shadow-indigo-500/30 flex items-center gap-3 text-lg transition-all hover:scale-105 active:scale-95"
+                    >
+                      <i className="fas fa-wand-magic-sparkles text-xl text-yellow-300"></i>
+                      สร้าง Prompt
+                    </button>
+                  </div>
+
+                </div>
+
+              </main>
+
+              {/* Modal Popup */}
+              {isModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-sm">
+                  <div 
+                    className="bg-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl flex flex-col max-h-[90vh] overflow-hidden transform transition-all"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {/* Modal Header */}
+                    <div className="bg-slate-900 p-5 flex justify-between items-center border-b border-slate-700">
+                      <h3 className="text-xl text-white font-bold flex items-center gap-2">
+                        <i className="fas fa-wand-magic-sparkles text-yellow-400"></i>
+                        Prompt ที่พร้อมใช้งาน
+                      </h3>
+                      <button 
+                        onClick={() => setIsModalOpen(false)} 
+                        className="text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 w-8 h-8 flex items-center justify-center rounded-lg transition-colors"
+                      >
+                        <i className="fas fa-xmark"></i>
+                      </button>
+                    </div>
+                    
+                    {/* Modal Body */}
+                    <div className="p-6 flex-grow flex flex-col overflow-hidden">
+                      <p className="text-slate-400 text-sm mb-4">
+                        คุณสามารถตรวจสอบ Prompt ด้านล่าง แล้วกดคัดลอกเพื่อนำไปใช้งานกับ AI (เช่น ChatGPT, Gemini, Claude) ได้ทันที
+                      </p>
+                      <div className="flex-grow overflow-y-auto relative rounded-xl border border-slate-700 bg-slate-900">
+                        <textarea 
+                          readOnly
+                          value={generatePrompt()}
+                          className="w-full h-full min-h-[40vh] bg-transparent text-slate-200 font-mono text-sm p-5 outline-none resize-none whitespace-pre-wrap focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Modal Footer */}
+                    <div className="p-5 border-t border-slate-700 flex flex-col sm:flex-row justify-end gap-3 bg-slate-900/50">
+                      <button 
+                        onClick={() => setIsModalOpen(false)}
+                        className="px-6 py-2.5 rounded-lg font-medium text-slate-300 hover:bg-slate-700 transition-all text-center"
+                      >
+                        กลับไปแก้ไข
+                      </button>
+                      <button 
+                        onClick={handleCopy}
+                        className={`flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg font-medium transition-all shadow-lg ${isCopied ? 'bg-green-500 text-white shadow-green-500/20' : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-500/20'}`}
+                      >
+                        <i className={isCopied ? "fas fa-circle-check" : "fas fa-clipboard"}></i>
+                        {isCopied ? 'คัดลอกสำเร็จแล้ว!' : 'คัดลอก Prompt'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+            </div>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
